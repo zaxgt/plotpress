@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plotpress · From two columns to a chart.</title>
+<style>
+*{box-sizing:border-box}body{--a:#b4dffe;margin:0;color:#f5f5f7;background:#101114;font:15px/1.5 system-ui,sans-serif}
+main{width:min(1160px,93%);margin:0 auto 32px}header,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{height:82px;border-bottom:1px solid #ffffff20}header strong{letter-spacing:-1px;font-size:23px}
+em{display:inline-block;width:17px;height:20px;background:var(--a);border-radius:60% 10%;margin:0 12px 0 3px;box-shadow:-5px 0 0 #ffffff60}
+a{color:inherit;text-decoration:none}a:hover{color:var(--a)}h1{font-size:clamp(26px,3.8vw,48px);letter-spacing:-.05em;line-height:1.04;margin:36px 0 27px}
+article{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:20px;align-items:start}
+section,aside{background:#1b1c21;border:1px solid #ffffff16;border-radius:20px;overflow:hidden}
+section{min-height:470px;display:grid;align-content:center;justify-items:center;padding:24px}
+aside{padding:22px;display:grid;gap:17px}small,footer,header a{color:#acafba;font-size:13px}footer{margin-top:20px}footer span{max-width:85%}
+button,input,textarea,select{font:inherit;color:inherit;accent-color:var(--a);min-width:0}button,select,input:not([type=range],[type=checkbox],[type=file]),textarea{background:#272931;border:1px solid #ffffff1e;border-radius:10px;padding:10px 12px}
+button{font-weight:600;cursor:pointer}button:hover,select:hover{border-color:var(--a)}button:active{transform:translateY(1px)}button:disabled{opacity:.42;cursor:default}
+.primary,button[aria-pressed=true]{background:var(--a);color:#111319}input,textarea,select{width:100%}input[type=checkbox]{width:auto}input[type=color]{height:47px}input[type=range]{margin:12px 0 0}label{font-size:14px;display:block}label>input:not([type=checkbox]),label>select{margin-top:7px}output{color:var(--a);float:right}
+.row>*{flex:1}canvas,svg{max-width:100%;height:auto;display:block}textarea{resize:vertical;min-height:95px;font:14px/1.55 monospace}#msg{overflow-wrap:anywhere}input[type=file]{font-size:13px}::file-selector-button{background:#373945;border:0;border-radius:7px;padding:10px;color:white;cursor:pointer;margin-right:10px}
+@media(max-width:760px){article{grid-template-columns:1fr}section{min-height:0;padding:14px}header{height:64px}h1{margin:22px 0}aside{padding:16px}footer{align-items:flex-start}}
+#preview{width:100%}section{grid-template-columns:100%}
+</style>
+<main><header><strong><em></em>Plotpress</strong><a href="https://github.com/zaxgt/plotpress">Source ↗</a></header>
+<h1>From two columns to a chart.</h1>
+<article><section><div id="preview"></div></section><aside><label>Title<input id="title" value="Studio bookings" maxlength="45"></label><label>Data · label, value<textarea id="data" rows="7" spellcheck="false">Month,Bookings
+Jan,16
+Feb,35
+Mar,26
+Apr,45
+May,52
+Jun,74</textarea></label>
+<input id="file" type="file" accept=".csv,.tsv,.txt" aria-label="Import CSV">
+<div class="row"><label>Style<select id="type"><option>Bars</option><option>Line</option></select></label><label>Accent<input type="color" value="#5348d9" id="ink"></label></div>
+<div class="row"><button id="svg">SVG ↓</button><button id="png" class="primary">PNG ↓</button></div><small role="status" id="msg"></small></aside></article>
+<footer><span>Paste two spreadsheet columns or import a CSV with up to 24 rows. The first line can contain headings.</span><a href="https://github.com/zaxgt">zaxgt ↗</a></footer></main>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const say=text=>$('msg').textContent=text
+function save(blob,ext){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(blob);a.download='plotpress.'+ext;a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+function png(canvas){canvas.toBlob(blob=>blob?save(blob,'png'):say('Export failed. Try a smaller image.'))}
+
+let chart
+const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+function draw(){
+ const lines=$('data').value.trim().split(/\r?\n/).filter(s=>s.trim())
+ const pts=[]
+ $('svg').disabled=$('png').disabled=true
+ const fail=msg=>{$('preview').replaceChildren();say(msg)}
+ for(const [i,row] of lines.entries()){
+  const m=row.match(/^\s*(?:"((?:[^"]|"")*)"|([^,"\t;]+))\s*[,;\t]\s*([^,;\t]*)$/)
+  if(!m)return fail('Check row '+(i+1)+'. Use two columns.')
+  const label=(m[1]??m[2]).trim().replaceAll('""','"'),v=m[3].trim()
+  if(!i&&lines.length>1&&/^[a-zA-Z]/.test(v))continue
+  if(!v||!label||!Number.isFinite(+v)||Math.abs(+v)>1e12)return fail('Invalid label or number on row '+(i+1))
+  pts.push([label,+v])
+ }
+ if(!pts.length||pts.length>24)return fail('Enter 1 to 24 data rows.')
+ const values=pts.map(p=>p[1]),lo=Math.min(...values,0),hi=Math.max(...values,0)||(!lo?1:0)
+ const step=1000/pts.length,x=i=>128+step*(i+.5),y=v=>560-(v-lo)*380/(hi-lo)
+ const color=$('ink').value
+ const fmt=v=>Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:2}).format(v)
+ chart='<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="730" viewBox="0 0 1200 730" font-family="Arial,sans-serif" fill="#171833"><rect width="100%" height="100%" fill="#faf9f5"/>'
+ function text(x,y,label,size,anchor='middle',attrs=''){
+  chart+='<text x="'+x+'" y="'+y+'" font-size="'+size+'" text-anchor="'+anchor+'" '+attrs+'>'+esc(label)+'</text>'
+ }
+ text(64,88,$('title').value,Math.min(49,1550/Math.max(1,$('title').value.length)),'start','font-weight="bold"')
+ for(let j=0;j<=4;j++){
+  const v=lo+j*(hi-lo)/4
+  chart+='<path stroke="#d7d5da" d="M128 '+y(v)+'h1000"/>'
+  text(110,y(v)+7,fmt(v),19,'end')
+ }
+ chart+='<path stroke="#787683" d="M128 '+y(0)+'h1000"/>'
+ const line=$('type').value==='Line'
+ if(line)chart+='<polyline stroke="'+color+'" stroke-width="6" fill="none" points="'+pts.map((p,i)=>x(i)+','+y(p[1])).join(' ')+'"/>'
+ pts.forEach(([label,v],i)=>{
+  const w=Math.min(106,step*.62)
+  chart+=line?'<circle cx="'+x(i)+'" cy="'+y(v)+'" r="9" fill="'+color+'"/>':'<rect x="'+(x(i)-w/2)+'" y="'+Math.min(y(v),y(0))+'" width="'+w+'" height="'+Math.abs(y(v)-y(0))+'" rx="5" fill="'+color+'"/>'
+  if(pts.length<13)text(x(i),y(v)+(v<0?29:-17),fmt(v),19)
+  const tilt=label.length*12>step-6||pts.length>10
+  text(x(i),615,label.length>12?label.slice(0,11)+'…':label,18,tilt?'end':'middle',tilt?'transform="rotate(-45 '+x(i)+' 615)"':'')
+ })
+ chart+='</svg>'
+ $('preview').innerHTML=chart
+ $('svg').disabled=$('png').disabled=false
+ say(pts.length+' points · PNG 2400 × 1460')
+}
+const blob=()=>new Blob([chart],{type:'image/svg+xml'})
+$('svg').onclick=()=>save(blob(),'svg')
+$('png').onclick=()=>{
+ const img=new Image(),url=URL.createObjectURL(blob())
+ img.onload=()=>{
+  const canvas=document.createElement('canvas');canvas.width=2400;canvas.height=1460
+  canvas.getContext('2d').drawImage(img,0,0,2400,1460);URL.revokeObjectURL(url);png(canvas)
+ }
+ img.src=url
+}
+$('file').onchange=async e=>{if(e.target.files[0]){$('data').value=await e.target.files[0].text();draw()}}
+document.querySelector('aside').oninput=draw;draw()
+</script></html>
